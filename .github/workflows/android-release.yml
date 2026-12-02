@@ -1,0 +1,104 @@
+name: Android release
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Validate release settings
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          LIFEBOARD_REPO_TOKEN: ${{ secrets.LIFEBOARD_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_STORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD LIFEBOARD_REPO_TOKEN; do
+            if [ -z "${!name}" ]; then echo "Missing required secret: $name"; exit 1; fi
+          done
+          version=$(node -p 'require("./app.json").expo.version')
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$version" ]]; then echo "Tag does not match app version"; exit 1; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx expo prebuild --platform android --no-install
+      - name: Build Android APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - name: Sign with the existing Android key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keystore=$(mktemp "$RUNNER_TEMP/lifeboard-signing.XXXXXX")
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          export PATH="$(dirname "$tools"):$PATH"
+          mkdir -p release
+          apk=$(find android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$apk"
+          zipalign -f -P 16 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+          apksigner sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_STORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out release/LifeBoard-Mobile.apk "$RUNNER_TEMP/aligned.apk"
+          apksigner verify --verbose --print-certs release/LifeBoard-Mobile.apk
+          echo "ANDROID_BUILD_TOOLS=$(dirname "$tools")" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          repository: Zmeypp/Lifeboard
+          ref: main
+          token: ${{ secrets.LIFEBOARD_REPO_TOKEN }}
+          path: lifeboard-desktop
+      - name: Validate compatibility with the current APK
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_BUILD_TOOLS:$PATH"
+          old=lifeboard-desktop/public/mobile/LifeBoard-Mobile.apk
+          new=release/LifeBoard-Mobile.apk
+          certificate() { apksigner verify --print-certs "$1" | grep 'Signer #1 certificate SHA-256 digest:' | awk '{print $NF}'; }
+          test "$(certificate "$old")" = "$(certificate "$new")" || { echo 'Signing certificate differs; keeping the existing APK.'; exit 1; }
+          package() { aapt dump badging "$1" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1; }
+          version_code() { aapt dump badging "$1" | sed -n "s/^package: .*versionCode='\([^']*\)'.*/\1/p" | head -1; }
+          test "$(package "$old")" = "$(package "$new")"
+          test "$(version_code "$new")" -gt "$(version_code "$old")" || { echo 'Increase android.versionCode before publishing.'; exit 1; }
+          test "$(stat -c%s "$new")" -lt 100000000 || { echo 'APK exceeds safe GitHub file size.'; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LifeBoard-Mobile
+          path: release/LifeBoard-Mobile.apk
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "v$VERSION" release/LifeBoard-Mobile.apk --target "$GITHUB_SHA" --title "LifeBoard Mobile $VERSION" --generate-notes
+      - name: Update the Raspberry Pi repository
+        run: |
+          set -euo pipefail
+          cp release/LifeBoard-Mobile.apk lifeboard-desktop/public/mobile/LifeBoard-Mobile.apk
+          cd lifeboard-desktop
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/mobile/LifeBoard-Mobile.apk
+          git commit -m "Update LifeBoard Mobile APK to v$VERSION"
+          git push origin main

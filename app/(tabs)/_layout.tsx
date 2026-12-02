@@ -1,53 +1,43 @@
-import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
-
+import { Ionicons } from "@expo/vector-icons";
+import { useUI } from "../../components/ui";
 export default function TabsLayout() {
+  const { p, t } = useUI();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-
+        tabBarActiveTintColor: p.accent,
+        tabBarInactiveTintColor: p.muted,
         tabBarStyle: {
-          backgroundColor: "#18181f",
-          borderTopColor: "#2a2a35",
-          height: 70,
-          paddingTop: 8,
-          paddingBottom: 8,
+          backgroundColor: p.card,
+          borderTopColor: p.border,
+          paddingTop: 6,
         },
-
-        tabBarActiveTintColor: "#6366f1",
-        tabBarInactiveTintColor: "#888",
+        tabBarLabelStyle: { fontSize: 10, fontWeight: "700" },
+        animation: "fade",
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: "Accueil",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home" size={size} color={color} />
-          ),
-        }}
-      />
-
-      <Tabs.Screen
-        name="shopping"
-        options={{
-          title: "Courses",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="cart" size={size} color={color} />
-          ),
-        }}
-      />
-
-      <Tabs.Screen
-        name="payments"
-        options={{
-          title: "Paiements",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="card" size={size} color={color} />
-          ),
-        }}
-      />
+      {(
+        [
+          ["index", "Accueil", "home"],
+          ["shopping", "Courses", "cart"],
+          ["meals", "Cuisine", "restaurant"],
+          ["house", "Maison", "checkmark-done"],
+          ["settings", "Paramètres", "settings"],
+        ] as const
+      ).map(([name, label, icon]) => (
+        <Tabs.Screen
+          key={name}
+          name={name}
+          options={{
+            title: t(label),
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name={icon} color={color} size={size} />
+            ),
+          }}
+        />
+      ))}
     </Tabs>
   );
 }

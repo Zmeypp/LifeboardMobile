@@ -2,18 +2,17 @@
   "expo": {
     "name": "LifeBoard Mobile",
     "slug": "lifeboard-mobile",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
 
     "icon": "./assets/adaptive-icon.png",
 
-    "userInterfaceStyle": "light",
     "newArchEnabled": false,
 
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#101816"
     },
 
     "ios": {
@@ -21,6 +20,7 @@
     },
 
     "android": {
+      "versionCode": 2,
       "ndkVersion": "26.1.10909125",
 
       "adaptiveIcon": {
@@ -40,6 +40,13 @@
 
     "plugins": [
       "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow LifeBoard Mobile to scan QR codes and product barcodes.",
+          "recordAudioAndroid": false
+        }
+      ],
       [
         "expo-build-properties",
         {

@@ -71,8 +71,8 @@ jobs:
           zipalign -f -P 16 4 "$apk" "$RUNNER_TEMP/aligned.apk"
           apksigner sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_STORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out release/LifeBoard-Mobile.apk "$RUNNER_TEMP/aligned.apk"
           apksigner verify --verbose --print-certs release/LifeBoard-Mobile.apk
-          fingerprint=$(apksigner verify --print-certs release/LifeBoard-Mobile.apk | grep 'Signer #1 certificate SHA-256 digest:' | awk '{print $NF}' | tr '[:upper:]' '[:lower:]')
-          test -n "$fingerprint"
+          fingerprint=$(apksigner verify --print-certs release/LifeBoard-Mobile.apk | awk '/certificate SHA-256 digest:/ {print tolower($NF)}' | sort -u)
+          [[ "$fingerprint" =~ ^[a-f0-9]{64}$ ]] || { echo 'Expected exactly one unique signing certificate.'; exit 1; }
           echo "EXPECTED_CERT=$fingerprint" >> "$GITHUB_ENV"
           echo "ANDROID_BUILD_TOOLS=$(dirname "$tools")" >> "$GITHUB_ENV"
       - name: Reuse an existing release on retry
@@ -97,11 +97,11 @@ jobs:
           export PATH="$ANDROID_BUILD_TOOLS:$PATH"
           old=lifeboard-desktop/public/mobile/LifeBoard-Mobile.apk
           new=release/LifeBoard-Mobile.apk
-          certificate() { apksigner verify --print-certs "$1" | grep 'Signer #1 certificate SHA-256 digest:' | awk '{print $NF}' | tr '[:upper:]' '[:lower:]'; }
+          certificate() { apksigner verify --print-certs "$1" | awk '/certificate SHA-256 digest:/ {print tolower($NF)}' | sort -u; }
           legacy_debug=fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
           old_cert=$(certificate "$old")
           new_cert=$(certificate "$new")
-          test -n "$old_cert" && test -n "$new_cert"
+          [[ "$old_cert" =~ ^[a-f0-9]{64}$ && "$new_cert" =~ ^[a-f0-9]{64}$ ]] || { echo 'Expected exactly one unique certificate in each APK.'; exit 1; }
           test "$new_cert" = "$EXPECTED_CERT" || { echo 'Release asset is not signed with the configured dedicated key.'; exit 1; }
           if [ "$new_cert" = "$legacy_debug" ]; then
             echo 'Refusing to publish an APK signed with the shared debug certificate.'; exit 1

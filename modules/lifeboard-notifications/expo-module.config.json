@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android", "web"],
+  "apple": {
+    "modules": ["LifeboardNotificationsModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.lifeboardnotifications.LifeboardNotificationsModule"]
+  }
+}

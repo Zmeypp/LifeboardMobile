@@ -39,3 +39,22 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+
+.idea/
+.vscode/
+.env
+.env.*
+*.jks
+*.keystore
+*.pem
+assets/adaptive-icon_save.png
+# Android / Gradle
+**/build/
+**/.gradle/
+**/.cxx/
+**/local.properties
+*.jks
+*.keystore
+*.pem
+

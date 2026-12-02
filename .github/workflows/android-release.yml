@@ -2,6 +2,8 @@ name: Android release
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    paths: [app.json, .github/workflows/android-release.yml]
     tags: ["v*.*.*"]
 permissions:
   contents: write
@@ -11,6 +13,7 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,10 +42,12 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx expo prebuild --platform android --no-install
+      - name: Install Android SDK components
+        run: sdkmanager --install 'ndk;26.1.10909125' 'platforms;android-36' 'build-tools;36.0.0'
       - name: Build Android APK
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
-      - name: Sign with the existing Android key
+      - name: Sign with the dedicated Android key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
@@ -62,7 +67,20 @@ jobs:
           zipalign -f -P 16 4 "$apk" "$RUNNER_TEMP/aligned.apk"
           apksigner sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_STORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out release/LifeBoard-Mobile.apk "$RUNNER_TEMP/aligned.apk"
           apksigner verify --verbose --print-certs release/LifeBoard-Mobile.apk
+          fingerprint=$(apksigner verify --print-certs release/LifeBoard-Mobile.apk | grep 'Signer #1 certificate SHA-256 digest:' | awk '{print $NF}' | tr '[:upper:]' '[:lower:]')
+          test -n "$fingerprint"
+          echo "EXPECTED_CERT=$fingerprint" >> "$GITHUB_ENV"
           echo "ANDROID_BUILD_TOOLS=$(dirname "$tools")" >> "$GITHUB_ENV"
+      - name: Reuse an existing release on retry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            mkdir -p "$RUNNER_TEMP/existing-release"
+            gh release download "v$VERSION" --pattern LifeBoard-Mobile.apk --dir "$RUNNER_TEMP/existing-release" --clobber
+            cp "$RUNNER_TEMP/existing-release/LifeBoard-Mobile.apk" release/LifeBoard-Mobile.apk
+          fi
       - uses: actions/checkout@v4
         with:
           repository: Zmeypp/Lifeboard
@@ -75,12 +93,27 @@ jobs:
           export PATH="$ANDROID_BUILD_TOOLS:$PATH"
           old=lifeboard-desktop/public/mobile/LifeBoard-Mobile.apk
           new=release/LifeBoard-Mobile.apk
-          certificate() { apksigner verify --print-certs "$1" | grep 'Signer #1 certificate SHA-256 digest:' | awk '{print $NF}'; }
-          test "$(certificate "$old")" = "$(certificate "$new")" || { echo 'Signing certificate differs; keeping the existing APK.'; exit 1; }
+          certificate() { apksigner verify --print-certs "$1" | grep 'Signer #1 certificate SHA-256 digest:' | awk '{print $NF}' | tr '[:upper:]' '[:lower:]'; }
+          legacy_debug=fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
+          old_cert=$(certificate "$old")
+          new_cert=$(certificate "$new")
+          test -n "$old_cert" && test -n "$new_cert"
+          test "$new_cert" = "$EXPECTED_CERT" || { echo 'Release asset is not signed with the configured dedicated key.'; exit 1; }
+          if [ "$new_cert" = "$legacy_debug" ]; then
+            echo 'Refusing to publish an APK signed with the shared debug certificate.'; exit 1
+          fi
+          if [ "$old_cert" != "$new_cert" ]; then
+            if [ "$VERSION" = '1.1.0' ] && [ "$old_cert" = "$legacy_debug" ]; then
+              echo 'One-time migration from the known legacy debug certificate to the dedicated signing key.'
+              echo 'Android requires uninstalling the old debug-signed version before installing this release.'
+            else
+              echo 'Signing certificate differs; keeping the existing APK.'; exit 1
+            fi
+          fi
           package() { aapt dump badging "$1" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1; }
           version_code() { aapt dump badging "$1" | sed -n "s/^package: .*versionCode='\([^']*\)'.*/\1/p" | head -1; }
           test "$(package "$old")" = "$(package "$new")"
-          test "$(version_code "$new")" -gt "$(version_code "$old")" || { echo 'Increase android.versionCode before publishing.'; exit 1; }
+          test "$(version_code "$new")" -gt "$(version_code "$old")" || cmp -s "$old" "$new" || { echo 'Increase android.versionCode before publishing.'; exit 1; }
           test "$(stat -c%s "$new")" -lt 100000000 || { echo 'APK exceeds safe GitHub file size.'; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
@@ -91,7 +124,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "v$VERSION" release/LifeBoard-Mobile.apk --target "$GITHUB_SHA" --title "LifeBoard Mobile $VERSION" --generate-notes
+          if ! gh release view "v$VERSION" >/dev/null 2>&1; then
+            if [ "$VERSION" = '1.1.0' ]; then
+              gh release create "v$VERSION" release/LifeBoard-Mobile.apk --target "$GITHUB_SHA" --title "LifeBoard Mobile $VERSION" --generate-notes --notes 'First dedicated signing key release. Uninstall the old debug-signed app once before installing this version.'
+            else
+              gh release create "v$VERSION" release/LifeBoard-Mobile.apk --target "$GITHUB_SHA" --title "LifeBoard Mobile $VERSION" --generate-notes
+            fi
+          fi
       - name: Update the Raspberry Pi repository
         run: |
           set -euo pipefail
@@ -100,5 +139,6 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add public/mobile/LifeBoard-Mobile.apk
+          if git diff --cached --quiet; then echo 'APK already published'; exit 0; fi
           git commit -m "Update LifeBoard Mobile APK to v$VERSION"
           git push origin main

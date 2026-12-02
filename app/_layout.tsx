@@ -33,6 +33,7 @@ function Navigation() {
         screenOptions={{ headerShown: false, animation: "slide_from_right" }}
       >
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="recipe" />
         <Stack.Screen name="scanner" />
         <Stack.Screen name="pair-lifeboard" />
       </Stack>

@@ -217,6 +217,7 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
     writes = useRef(Promise.resolve());
   const change = (fn: (s: Stored) => Stored) => {
     const next = fn(current.current);
+    if (next === current.current) return;
     current.current = next;
     setState(next);
     writes.current = writes.current
@@ -286,12 +287,15 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
       );
       if (current.current.pair?.token !== p.token) return;
       const accepted = new Set(data.accepted || []);
-      change((s) => ({
-        ...s,
-        snapshot: data.snapshot ?? s.snapshot,
-        remote: data.pending ?? [],
-        queue: s.queue.filter((x) => !accepted.has(x.id)),
-      }));
+      change((s) => {
+        const snapshot=data.snapshot??s.snapshot;
+        const remote=data.pending??[];
+        const queue=s.queue.filter((x)=>!accepted.has(x.id));
+        const sameSnapshot=snapshot===s.snapshot||JSON.stringify(snapshot)===JSON.stringify(s.snapshot);
+        const sameRemote=JSON.stringify(remote)===JSON.stringify(s.remote);
+        if(sameSnapshot&&sameRemote&&queue.length===s.queue.length)return s;
+        return {...s,snapshot:sameSnapshot?s.snapshot:snapshot,remote:sameRemote?s.remote:remote,queue};
+      });
       setConnected(true);
     } catch {
       setConnected(false);

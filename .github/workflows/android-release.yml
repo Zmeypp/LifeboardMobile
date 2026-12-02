@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [app.json, .github/workflows/android-release.yml]
+    paths: [app.json, package.json, package-lock.json, .github/workflows/android-release.yml]
     tags: ["v*.*.*"]
 permissions:
   contents: write

@@ -1,5 +1,6 @@
 import type { Language } from "./companion";
 const messages: Record<string, [string, string]> = {
+  "Électricité": ["Electricity", "Eletricidade"],
   "Calendrier": ["Calendar", "Calendário"],
   "Minuteries": ["Timers", "Temporizadores"],
   "Historique et favoris": ["History and favorites", "Histórico e favoritos"],

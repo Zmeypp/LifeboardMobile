@@ -2,7 +2,7 @@
   "expo": {
     "name": "LifeBoard Mobile",
     "slug": "lifeboard-mobile",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
 
     "icon": "./assets/adaptive-icon.png",
@@ -20,7 +20,7 @@
     },
 
     "android": {
-      "versionCode": 5,
+      "versionCode": 6,
       "ndkVersion": "26.1.10909125",
 
       "adaptiveIcon": {
@@ -41,6 +41,7 @@
     "plugins": [
       "expo-router",
       "expo-notifications",
+      "expo-secure-store",
       [
         "expo-camera",
         {

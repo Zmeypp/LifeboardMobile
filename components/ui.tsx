@@ -142,17 +142,19 @@ export function Label({
   muted = false,
   size = 15,
   bold = false,
+  color,
 }: {
   children: ReactNode;
   muted?: boolean;
   size?: number;
   bold?: boolean;
+  color?: string;
 }) {
   const { p } = useUI();
   return (
     <Text
       style={{
-        color: muted ? p.muted : p.fg,
+        color: color ?? (muted ? p.muted : p.fg),
         fontSize: size,
         fontWeight: bold ? "700" : "400",
         lineHeight: size * 1.35,

@@ -17,6 +17,7 @@ const RecipeBody = memo(function RecipeBody({meal, baseUrl, p, ingredientsTitle,
   preparationTitle: string;
 }) {
   const card = { ...styles.card, backgroundColor: p.card, borderColor: p.border };
+  const [guided,setGuided]=useState(false),[stepIndex,setStepIndex]=useState(0);
   return (
     <ScrollView
       style={styles.scroll}
@@ -33,7 +34,9 @@ const RecipeBody = memo(function RecipeBody({meal, baseUrl, p, ingredientsTitle,
       </View>
       <View style={card}>
         <Text style={[styles.heading,{color:p.fg}]}>{preparationTitle}</Text>
-        {meal.steps.map((step,n)=><View key={n} style={styles.step}><Text style={[styles.number,{color:p.accent}]}>{n+1}</Text><Text style={[styles.body,{color:p.fg,flex:1}]}>{step}</Text></View>)}
+        <Button secondary title={guided?"Toutes les étapes":"Mode cuisine • étape par étape"} onPress={()=>setGuided(v=>!v)}/>
+        {guided?<><Text style={[styles.number,{color:p.accent}]}>{stepIndex+1}/{meal.steps.length}</Text><Text style={[styles.body,{color:p.fg}]}>{meal.steps[stepIndex]}</Text><View style={{flexDirection:"row",gap:8}}><Button title="Précédent" secondary disabled={stepIndex===0} onPress={()=>setStepIndex(n=>n-1)}/><Button title="Suivant" disabled={stepIndex>=meal.steps.length-1} onPress={()=>setStepIndex(n=>n+1)}/></View></>:meal.steps.map((step,n)=><View key={n} style={styles.step}><Text style={[styles.number,{color:p.accent}]}>{n+1}</Text><Text style={[styles.body,{color:p.fg,flex:1}]}>{step}</Text></View>)}
+        <Button title="Minuteries" icon="timer" secondary onPress={()=>router.push({pathname:"/timers",params:{title:meal.title}})}/>
       </View>
     </ScrollView>
   );
@@ -46,10 +49,11 @@ function closeRecipe() {
 
 function RecipeScreen({id}:{id:string}) {
   const {p,t,state,view,mutate}=useUI();
+  const historical=view.history?.find(m=>m.id===id);
   const live=view.meals.find(m=>m.id===id);
   // Keep the content of an open recipe stable across synchronizations.
-  const [opened,setOpened]=useState<Meal|undefined>(()=>live);
-  useEffect(()=>{if(!opened&&live)setOpened(live);},[opened,live]);
+  const [opened,setOpened]=useState<Meal|undefined>(()=>live??historical);
+  useEffect(()=>{if(!opened&&(live??historical))setOpened(live??historical);},[opened,live,historical]);
 
   return <SafeAreaView style={[styles.screen,{backgroundColor:p.bg}]}>
     <View style={styles.header}>
@@ -59,6 +63,7 @@ function RecipeScreen({id}:{id:string}) {
     {opened&&live&&<View style={[styles.footer,{borderTopColor:p.border,backgroundColor:p.bg}]}>
       <Button title={t(live.cooked?"Remettre dans mes choix":"Marquer comme cuisiné")} icon="checkmark" onPress={()=>{mutate({kind:"meal.set",itemId:live.id,cooked:!live.cooked});closeRecipe();}}/>
     </View>}
+    {historical&&<View style={[styles.footer,{borderTopColor:p.border,backgroundColor:p.bg,gap:6}]}><View style={{flexDirection:"row",justifyContent:"space-around"}}>{[1,2,3,4,5].map(n=><Text key={n} accessibilityRole="button" onPress={()=>mutate({kind:"recipe.rate",itemId:id,rating:n})} style={{color:p.accent,fontSize:30,padding:5}}>{n<=historical.rating?"★":"☆"}</Text>)}</View><Button secondary title={historical.favorite?"♥ Favori":"♡ Ajouter aux favoris"} onPress={()=>mutate({kind:"recipe.favorite",itemId:id,favorite:!historical.favorite})}/><Button title="Ajouter aux envies" onPress={()=>{mutate({kind:"wish.add",name:historical.title.slice(0,100)});closeRecipe();}}/></View>}
   </SafeAreaView>;
 }
 

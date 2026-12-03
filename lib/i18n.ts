@@ -1,5 +1,18 @@
 import type { Language } from "./companion";
 const messages: Record<string, [string, string]> = {
+  "Calendrier": ["Calendar", "Calendário"],
+  "Minuteries": ["Timers", "Temporizadores"],
+  "Historique et favoris": ["History and favorites", "Histórico e favoritos"],
+  "Sélection actuelle": ["Current selection", "Seleção atual"],
+  "Afficher les plats cuisinés": ["Show cooked meals", "Mostrar pratos preparados"],
+  "Masquer les plats cuisinés": ["Hide cooked meals", "Ocultar pratos preparados"],
+  "Toutes les étapes": ["All steps", "Todas as etapas"],
+  "Mode cuisine • étape par étape": ["Cooking mode • step by step", "Modo cozinha • passo a passo"],
+  "Précédent": ["Previous", "Anterior"],
+  "Suivant": ["Next", "Próximo"],
+  "Ajouter aux envies": ["Add to cravings", "Adicionar às vontades"],
+  "♡ Ajouter aux favoris": ["♡ Add to favorites", "♡ Adicionar aos favoritos"],
+  "♥ Favori": ["♥ Favorite", "♥ Favorito"],
   "Remplacer la liste importée ?": ["Replace the imported list?", "Substituir a lista importada?"],
   "Effacer les courses importées": ["Clear imported shopping", "Limpar compras importadas"],
   "Les articles locaux seront supprimés.": ["Local items will be removed.", "Os itens locais serão removidos."],

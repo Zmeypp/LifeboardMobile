@@ -38,6 +38,8 @@ export type Meal = {
   steps: string[];
 };
 export type Snapshot = {
+  events?: {id:string;title:string;date:string;time:string;repeat:"none"|"weekly"|"monthly"}[];
+  history?: (Meal & {rating:number;favorite:boolean;saved:string})[];
   shopping: Shopping[];
   tasks: Task[];
   meals: Meal[];
@@ -50,7 +52,11 @@ export type Change =
   | { kind: "task.set"; itemId: string; lastDone: number | null }
   | { kind: "wish.add"; name: string }
   | { kind: "wish.remove"; name: string }
-  | { kind: "meal.set"; itemId: string; cooked: boolean };
+  | { kind: "meal.set"; itemId: string; cooked: boolean }
+  | { kind:"recipe.rate";itemId:string;rating:number }
+  | { kind:"recipe.favorite";itemId:string;favorite:boolean }
+  | {kind:"event.add";itemId:string;title:string;date:string;time:string;repeat:"none"|"weekly"|"monthly"}
+  | {kind:"event.delete";itemId:string};
 export type Operation = Change & { id: string };
 export type Pairing = {
   type: "lifeboard-pair";
@@ -73,6 +79,10 @@ export function applyOperations(
 ): Snapshot {
   let s = snapshot;
   for (const o of ops) {
+    if(o.kind==="recipe.rate")s={...s,history:(s.history??[]).map(h=>h.id===o.itemId?{...h,rating:o.rating}:h)};
+    if(o.kind==="recipe.favorite")s={...s,history:(s.history??[]).map(h=>h.id===o.itemId?{...h,favorite:o.favorite}:h)};
+    if(o.kind==="event.add"&&!(s.events??[]).some(e=>e.id===o.itemId))s={...s,events:[...(s.events??[]),{id:o.itemId,title:o.title,date:o.date,time:o.time,repeat:o.repeat}]};
+    if(o.kind==="event.delete")s={...s,events:(s.events??[]).filter(e=>e.id!==o.itemId)};
     if (o.kind === "shopping.set")
       s = {
         ...s,
@@ -116,6 +126,8 @@ type Stored = {
   language: Language;
   theme: "dark" | "light";
   haptics: boolean;
+  hideCooked: boolean;
+  calendarReminders:boolean;
 };
 const initial: Stored = {
   pair: null,
@@ -126,6 +138,8 @@ const initial: Stored = {
   language: "fr",
   theme: "dark",
   haptics: true,
+  hideCooked: false,
+  calendarReminders:false,
 };
 type ContextValue = {
   state: Stored;
@@ -141,6 +155,8 @@ type ContextValue = {
   setLanguage: (l: Language) => void;
   setTheme: (t: Stored["theme"]) => void;
   setHaptics: (v: boolean) => void;
+  setHideCooked: (v:boolean)=>void;
+  setCalendarReminders:(v:boolean)=>void;
   tap: () => void;
 };
 const Context = createContext<ContextValue | null>(null);
@@ -382,6 +398,8 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
         setLanguage: (language) => change((s) => ({ ...s, language })),
         setTheme: (theme) => change((s) => ({ ...s, theme })),
         setHaptics: (haptics) => change((s) => ({ ...s, haptics })),
+        setHideCooked: (hideCooked)=>change(s=>({...s,hideCooked})),
+        setCalendarReminders: (calendarReminders)=>change(s=>({...s,calendarReminders})),
         tap,
       }}
     >

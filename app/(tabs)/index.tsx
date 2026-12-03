@@ -71,6 +71,8 @@ export default function Home() {
         />
       </Card>
       <View style={{ gap: 10 }}>
+        <Button secondary title={t("Calendrier")} icon="calendar" onPress={()=>router.push("/calendar")}/>
+        <Button secondary title={t("Minuteries")} icon="timer" onPress={()=>router.push("/timers")}/>
         {(
           [
             { n: left, label: "À acheter", icon: "cart", link: "/shopping" },

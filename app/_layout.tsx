@@ -6,7 +6,9 @@ import { View, ActivityIndicator, Alert } from "react-native";
 import Constants from "expo-constants";
 import { latestRelease, newerVersion } from "../lib/releases";
 import { translate } from "../lib/i18n";
+import { useCalendarReminders } from "../lib/calendarReminders";
 function Navigation() {
+  useCalendarReminders();
   const { state, ready } = useCompanion();
   const checked = useRef(false);
   useEffect(() => {

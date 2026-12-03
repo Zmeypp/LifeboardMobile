@@ -4,11 +4,14 @@ import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Page, Card, Label, Button, Input, useUI } from "../../components/ui";
 export default function Meals() {
-  const { p, t, state, view, mutate } = useUI();
+  const { p, t, state, view, mutate, setHideCooked } = useUI();
   const [wish, setWish] = useState("");
+  const [history,setHistory]=useState(false);
   return (
     <Page title={t("Mes recettes")}>
       <Label muted>{t("Choisis ce qui te fait envie.")}</Label>
+      <Button secondary title={t(history?"Sélection actuelle":"Historique et favoris")} icon="time" onPress={()=>setHistory(v=>!v)}/>
+      {!history&&<Button secondary title={t(state.hideCooked?"Afficher les plats cuisinés":"Masquer les plats cuisinés")} icon={state.hideCooked?"eye":"eye-off"} onPress={()=>setHideCooked(!state.hideCooked)}/>}
       <Card>
         <Label bold size={20}>
           {t("Mes envies")}
@@ -58,10 +61,10 @@ export default function Meals() {
           <Label muted>{t("Aucune recette synchronisée")}</Label>
         </Card>
       )}
-      {view.meals.map((m) => (
+      {(history?(view.history??[]).slice().sort((a,b)=>Number(b.favorite)-Number(a.favorite)||b.saved.localeCompare(a.saved)):view.meals.filter(m=>!state.hideCooked||!m.cooked)).map((m) => (
         <Pressable key={m.id} onPress={() => router.push({ pathname: "/recipe", params: { id: m.id } })}>
           <Card style={{ padding: 10, opacity: m.cooked ? 0.7 : 1 }}>
-            {state.pair && (
+            {state.pair && !!m.image && (
               <Image
                 source={{ uri: state.pair.baseUrl + m.image }}
                 style={{

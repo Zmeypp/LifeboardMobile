@@ -14,6 +14,7 @@ import {
   type EnergyConfig,
   type EnergyCache,
 } from "../lib/energy";
+import { energyCycleStats } from "../lib/energyCycle";
 
 export default function Energy() {
   const { p, state, t } = useUI();
@@ -23,7 +24,8 @@ export default function Energy() {
     [token, setToken] = useState(""),
     [price, setPrice] = useState(""),
     [subscription, setSubscription] = useState(""),
-    [budget, setBudget] = useState("");
+    [budget, setBudget] = useState(""),
+    [cycleDay, setCycleDay] = useState("1");
   const [editing, setEditing] = useState(false),
     [busy, setBusy] = useState(false),
     [ready, setReady] = useState(false),
@@ -31,6 +33,11 @@ export default function Energy() {
     [note, setNote] = useState(""),
     [scanning, setScanning] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
+  const [today, setToday] = useState(parisDate);
+  useEffect(() => {
+    const timer = setInterval(() => setToday(parisDate()), 60000);
+    return () => clearInterval(timer);
+  }, []);
   const lock = useRef(false),
     lastAttempt = useRef(0);
   const locale =
@@ -71,6 +78,7 @@ export default function Energy() {
         setPrice(String(c?.price ?? ""));
         setSubscription(String(c?.subscription ?? ""));
         setBudget(String(c?.budget ?? ""));
+        setCycleDay(String(c?.cycleDay ?? 1));
         setEditing(!c);
         setReady(true);
         if (c) void refresh(c, old, true);
@@ -88,6 +96,7 @@ export default function Energy() {
       price: Number(price.replace(",", ".")),
       subscription: Number(subscription.replace(",", ".")),
       budget: Number(budget.replace(",", ".")),
+      cycleDay: Number(cycleDay),
     };
     lock.current = true;
     setBusy(true);
@@ -104,7 +113,7 @@ export default function Energy() {
       setNote(
         "Configuration enregistrée. Envoie-la au Raspberry avec son QR code.",
       );
-      if (changed) {
+      if (changed || config?.cycleDay !== c.cycleDay) {
         lastAttempt.current = 0;
         lock.current = false;
         await refresh(c, old);
@@ -133,13 +142,25 @@ export default function Energy() {
     }
   }
   const recent = cache.readings.slice(-30),
-    last = recent.at(-1),
-    month = parisDate().slice(0, 7);
-  const total = cache.readings
-    .filter((r) => r.date.startsWith(month))
-    .reduce((n, r) => n + r.kwh, 0);
+    last = recent.at(-1);
+  const stats = energyCycleStats(
+    today,
+    config?.cycleDay ?? 1,
+    cache.readings,
+    config?.price ?? 0,
+    config?.subscription ?? 0,
+    config?.budget ?? 0,
+  );
+  const dateLabel = (date: string) =>
+    new Date(date + "T12:00:00Z").toLocaleDateString(locale, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "Europe/Paris",
+    });
+  const total = stats.kwh;
   const max = Math.max(1, ...recent.map((r) => r.kwh)),
-    cost = total * (config?.price ?? 0) + (config?.subscription ?? 0);
+    cost = stats.cost;
   const field = (
     title: string,
     value: string,
@@ -201,15 +222,49 @@ export default function Energy() {
               {last ? fmt(last.kwh) + " kWh" : "—"}
             </Label>
             <View
-              style={{ flexDirection: "row", justifyContent: "space-between" }}
+              style={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                gap: 6,
+                justifyContent: "space-between",
+              }}
             >
-              <Label color={p.ink}>Ce mois : {fmt(total)} kWh</Label>
               <Label color={p.ink}>
-                {config.price
+                Cycle : {stats.observed ? fmt(total) + " kWh" : "—"}
+              </Label>
+              <Label color={p.ink}>
+                {config.price && stats.observed
                   ? fmt(cost) + " € estimés"
-                  : "Tarif non renseigné"}
+                  : config.price
+                    ? "En attente de relevés"
+                    : "Tarif non renseigné"}
               </Label>
             </View>
+          </Card>
+          <Card>
+            <Label bold size={20}>
+              Période de facturation
+            </Label>
+            <Label color={p.accent} bold>
+              {dateLabel(stats.start)} – {dateLabel(stats.lastDay)}
+            </Label>
+            <Label muted>
+              {stats.remaining} jour(s) restant(s) · {stats.observed}/
+              {stats.elapsed} jours échus relevés
+            </Label>
+            <Label muted>Projection en fin de cycle</Label>
+            <Label size={25} bold>
+              {stats.projectedKwh === null
+                ? "—"
+                : fmt(stats.projectedKwh) + " kWh"}
+              {stats.projectedCost !== null
+                ? " · " + fmt(stats.projectedCost) + " €"
+                : ""}
+            </Label>
+            <Label muted size={12}>
+              Basée sur la moyenne des jours disponibles. Abonnement inclus une
+              fois ; les relevés manquants ne valent pas zéro.
+            </Label>
           </Card>
           <Button
             title={busy ? "Chargement…" : "Actualiser mes relevés"}
@@ -267,26 +322,33 @@ export default function Energy() {
                 {new Date(cache.lastSync).toLocaleString(locale)}
               </Label>
             )}
-            {config.budget > 0 && (
-              <>
-                <Label>
-                  Budget : {fmt(cost)} / {fmt(config.budget)} €
-                </Label>
-                <View
-                  style={{ height: 8, borderRadius: 5, backgroundColor: p.bg }}
-                >
+            {config.budget > 0 &&
+              stats.budgetPercent !== null &&
+              stats.observed > 0 && (
+                <>
+                  <Label>
+                    Budget du cycle : {fmt(cost)} / {fmt(config.budget)} € (
+                    {fmt(stats.budgetPercent)} %)
+                  </Label>
                   <View
                     style={{
                       height: 8,
                       borderRadius: 5,
-                      backgroundColor:
-                        cost > config.budget ? p.danger : p.accent,
-                      width: `${Math.min(100, (cost / config.budget) * 100)}%`,
+                      backgroundColor: p.bg,
                     }}
-                  />
-                </View>
-              </>
-            )}
+                  >
+                    <View
+                      style={{
+                        height: 8,
+                        borderRadius: 5,
+                        backgroundColor:
+                          cost > config.budget ? p.danger : p.accent,
+                        width: `${Math.min(100, (cost / config.budget) * 100)}%`,
+                      }}
+                    />
+                  </View>
+                </>
+              )}
             <Label muted size={12}>
               Estimation au tarif unique, abonnement inclus. Les données ne sont
               pas en temps réel.
@@ -381,6 +443,18 @@ export default function Energy() {
             true,
           )}
           {field("Budget mensuel (€)", budget, setBudget, "60", false, true)}
+          {field(
+            "Jour de début du cycle (1 à 31)",
+            cycleDay,
+            setCycleDay,
+            "23",
+            false,
+            true,
+          )}
+          <Label muted size={12}>
+            Ex. 23 : du 23 au 22 inclus du mois suivant. Les mois plus courts
+            utilisent leur dernier jour.
+          </Label>
           <Button
             title="Enregistrer"
             icon="checkmark"
@@ -410,6 +484,7 @@ export default function Energy() {
                           setPrice("");
                           setSubscription("");
                           setBudget("");
+                          setCycleDay("1");
                           setEditing(true);
                         }),
                     },

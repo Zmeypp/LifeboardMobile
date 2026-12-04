@@ -4,12 +4,15 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { gcm } from "@noble/ciphers/aes";
 import { hexToBytes, bytesToHex } from "@noble/ciphers/utils";
 import { decodeLinkyReadings, type Reading } from "./linkyReadings";
+import { validCycleDay, parisDate } from "./energyCycle";
+export { parisDate } from "./energyCycle";
 export type EnergyConfig = {
   prm: string;
   token: string;
   price: number;
   subscription: number;
   budget: number;
+  cycleDay: number;
 };
 export type EnergyCache = { readings: Reading[]; lastSync: number };
 const configKey = "lifeboard.energy.config.v1",
@@ -20,12 +23,19 @@ export const validConfig = (c: EnergyConfig) =>
   !!c.token &&
   c.token.length <= 4096 &&
   !/[^\x21-\x7e]/.test(c.token) &&
+  validCycleDay(c.cycleDay) &&
   [c.price, c.subscription, c.budget].every(
     (n) => Number.isFinite(n) && n >= 0 && n <= 10000,
   );
 export async function loadEnergy() {
   const raw = await SecureStore.getItemAsync(configKey);
-  const config: EnergyConfig | null = raw ? JSON.parse(raw) : null;
+  const stored = raw ? JSON.parse(raw) : null;
+  const config: EnergyConfig | null = stored
+    ? {
+        ...stored,
+        cycleDay: validCycleDay(stored.cycleDay) ? stored.cycleDay : 1,
+      }
+    : null;
   const cached = await AsyncStorage.getItem(cacheKey);
   return {
     config,
@@ -49,20 +59,10 @@ export async function removeEnergy() {
   await SecureStore.deleteItemAsync(configKey);
   await AsyncStorage.removeItem(cacheKey);
 }
-export function parisDate() {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Paris",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const val = (type: string) => parts.find((p) => p.type === type)?.value;
-  return `${val("year")}-${val("month")}-${val("day")}`;
-}
 export async function refreshEnergy(config: EnergyConfig, cache: EnergyCache) {
   const end = parisDate(),
     startDate = new Date(end + "T12:00:00Z");
-  startDate.setUTCDate(startDate.getUTCDate() - 30);
+  startDate.setUTCDate(startDate.getUTCDate() - 32);
   const start = startDate.toISOString().slice(0, 10);
   const url =
     "https://conso.boris.sh/api/consommation_quotidienne?" +

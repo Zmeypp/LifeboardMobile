@@ -83,7 +83,7 @@ export default function ShoppingPage() {
     </Pressable>
   );
   return (
-    <Page title={t("Courses")}>
+    <Page title={t("Courses")} settings>
       <Card>
         <Label bold size={20}>
           {left.length} {t("À acheter")}

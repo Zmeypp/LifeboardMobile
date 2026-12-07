@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import { useCompanion } from "../lib/companion";
 import { translate } from "../lib/i18n";
 export const palettes = {
@@ -49,24 +50,112 @@ export function Page({
   title,
   eyebrow,
   children,
+  settings = false,
+  back = false,
+  navigation,
+  scrollKey,
 }: {
   title: string;
   eyebrow?: string;
   children: ReactNode;
+  settings?: boolean;
+  back?: boolean;
+  navigation?: ReactNode;
+  scrollKey?: string;
 }) {
-  const { p } = useUI();
+  const { p, t } = useUI();
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
+    a.setValue(0);
     Animated.timing(a, {
       toValue: 1,
       duration: 260,
       useNativeDriver: true,
     }).start();
-  }, [a]);
+  }, [a, scrollKey]);
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: p.bg }}>
+      <View
+        style={{
+          paddingHorizontal: 20,
+          paddingTop: 12,
+          paddingBottom: 12,
+          gap: 12,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          {back && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("Retour")}
+              onPress={() =>
+                router.canGoBack() ? router.back() : router.replace("/")
+              }
+              style={{
+                height: 46,
+                width: 46,
+                borderRadius: 16,
+                backgroundColor: p.card,
+                borderColor: p.border,
+                borderWidth: 1,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Ionicons name="arrow-back" size={23} color={p.fg} />
+            </Pressable>
+          )}
+          <View style={{ gap: 5, flex: 1, minWidth: 0 }}>
+            <Text
+              style={{
+                color: p.accent,
+                fontSize: 11,
+                fontWeight: "800",
+                letterSpacing: 2,
+              }}
+            >
+              {eyebrow || "LIFEBOARD / MOBILE"}
+            </Text>
+            <Text
+              style={{
+                color: p.fg,
+                fontSize: 32,
+                fontWeight: "800",
+                letterSpacing: -1.6,
+              }}
+            >
+              {title}
+            </Text>
+          </View>
+          {settings && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("Paramètres")}
+              onPress={() => router.push("/settings")}
+              style={{
+                height: 46,
+                width: 46,
+                borderRadius: 16,
+                backgroundColor: p.card,
+                borderColor: p.border,
+                borderWidth: 1,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Ionicons name="settings-outline" size={23} color={p.accent} />
+            </Pressable>
+          )}
+        </View>
+        {navigation}
+      </View>
       <ScrollView
-        contentContainerStyle={{ padding: 20, paddingBottom: 36, gap: 16 }}
+        key={scrollKey}
+        contentContainerStyle={{
+          paddingHorizontal: 20,
+          paddingTop: 4,
+          paddingBottom: 36,
+        }}
         keyboardShouldPersistTaps="handled"
       >
         <Animated.View
@@ -83,32 +172,81 @@ export function Page({
             gap: 16,
           }}
         >
-          <View style={{ gap: 5, marginTop: 8 }}>
-            <Text
-              style={{
-                color: p.accent,
-                fontSize: 11,
-                fontWeight: "800",
-                letterSpacing: 2,
-              }}
-            >
-              {eyebrow || "LIFEBOARD / MOBILE"}
-            </Text>
-            <Text
-              style={{
-                color: p.fg,
-                fontSize: 34,
-                fontWeight: "800",
-                letterSpacing: -1.6,
-              }}
-            >
-              {title}
-            </Text>
-          </View>
           {children}
         </Animated.View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: {
+    id: T;
+    label: string;
+    icon?: React.ComponentProps<typeof Ionicons>["name"];
+  }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const { p } = useUI();
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        backgroundColor: p.card,
+        borderRadius: 18,
+        borderWidth: 1,
+        borderColor: p.border,
+        padding: 4,
+        gap: 4,
+      }}
+    >
+      {options.map((o) => {
+        const selected = o.id === value;
+        return (
+          <Pressable
+            key={o.id}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            onPress={() => onChange(o.id)}
+            style={{
+              flex: 1,
+              minHeight: 48,
+              borderRadius: 13,
+              backgroundColor: selected ? p.accent : "transparent",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 3,
+              paddingHorizontal: 3,
+              paddingVertical: 6,
+            }}
+          >
+            {o.icon && (
+              <Ionicons
+                name={o.icon}
+                size={19}
+                color={selected ? p.ink : p.muted}
+              />
+            )}
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              style={{
+                color: selected ? p.ink : p.muted,
+                fontWeight: "700",
+                fontSize: 12,
+              }}
+            >
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 export function Card({

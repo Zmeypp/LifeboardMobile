@@ -1,5 +1,6 @@
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { View } from "react-native";
 import { useUI } from "../../components/ui";
 export default function TabsLayout() {
   const { p, t } = useUI();
@@ -12,19 +13,21 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: p.card,
           borderTopColor: p.border,
-          paddingTop: 6,
+          paddingTop: 7,
+          minHeight: 66,
         },
-        tabBarLabelStyle: { fontSize: 10, fontWeight: "700" },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: "700", marginTop: 3 },
+        tabBarHideOnKeyboard: true,
         animation: "fade",
       }}
     >
       {(
         [
           ["index", "Accueil", "home"],
-          ["shopping", "Courses", "cart"],
           ["meals", "Cuisine", "restaurant"],
-          ["house", "Maison", "checkmark-done"],
-          ["settings", "Paramètres", "settings"],
+          ["shopping", "Courses", "cart"],
+          ["house", "Maison", "calendar"],
+          ["energy", "Énergie", "flash"],
         ] as const
       ).map(([name, label, icon]) => (
         <Tabs.Screen
@@ -32,8 +35,23 @@ export default function TabsLayout() {
           name={name}
           options={{
             title: t(label),
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name={icon} color={color} size={size} />
+            tabBarIcon: ({ focused, color }) => (
+              <View
+                style={{
+                  height: 30,
+                  width: 48,
+                  borderRadius: 15,
+                  backgroundColor: focused ? p.accent : "transparent",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Ionicons
+                  name={icon}
+                  color={focused ? p.ink : color}
+                  size={22}
+                />
+              </View>
             ),
           }}
         />

@@ -1,5 +1,15 @@
 import type { Language } from "./companion";
 const messages: Record<string, [string, string]> = {
+  "Énergie":["Energy","Energia"],
+  "Recettes":["Recipes","Receitas"],
+  "Envies":["Cravings","Vontades"],
+  "Tâches":["Tasks","Tarefas"],
+  "Aujourd’hui":["Today","Hoje"],
+  "Prochain événement":["Next event","Próximo evento"],
+  "Aucun événement prévu":["No upcoming events","Nenhum evento previsto"],
+  "Vue d’ensemble":["Overview","Visão geral"],
+  "Retrouve tes outils dans la barre du bas.":["Find your tools in the bottom navigation.","Encontre suas ferramentas na barra inferior."],
+  "Dernier relevé":["Latest reading","Última leitura"],
   "Électricité": ["Electricity", "Eletricidade"],
   "Calendrier": ["Calendar", "Calendário"],
   "Minuteries": ["Timers", "Temporizadores"],

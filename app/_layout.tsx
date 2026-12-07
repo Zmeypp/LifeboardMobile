@@ -38,6 +38,8 @@ function Navigation() {
         <Stack.Screen name="recipe" />
         <Stack.Screen name="scanner" />
         <Stack.Screen name="pair-lifeboard" />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="timers" />
       </Stack>
       {!ready && <View style={{position:"absolute",top:0,bottom:0,left:0,right:0,alignItems:"center",justifyContent:"center",backgroundColor:"#101816"}}><ActivityIndicator color="#a9ebc6" /></View>}
     </>

@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { Alert, Linking, Switch, View } from "react-native";
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import { Page, Card, Label, Button, Status, useUI } from "../../components/ui";
+import { Page, Card, Label, Button, Status, useUI } from "../components/ui";
 import {
   latestRelease,
   newerVersion,
   releaseApk,
   type Release,
-} from "../../lib/releases";
+} from "../lib/releases";
 export default function Settings() {
   const {
     p,
@@ -48,7 +48,7 @@ export default function Settings() {
   }, []);
   const apk = release && releaseApk(release);
   return (
-    <Page title={t("Paramètres")}>
+    <Page title={t("Paramètres")} back>
       <Card>
         <Label bold size={20}>
           LifeBoard

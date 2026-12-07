@@ -1,8 +1,8 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Alert, TextInput, View, ScrollView, Linking } from "react-native";
-import { router } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { Page, Card, Label, Button, useUI } from "../components/ui";
+import { useFocusEffect } from "expo-router";
+import { Page, Card, Label, Button, useUI } from "../../components/ui";
 import {
   blankCache,
   loadEnergy,
@@ -13,8 +13,8 @@ import {
   parisDate,
   type EnergyConfig,
   type EnergyCache,
-} from "../lib/energy";
-import { energyCycleStats } from "../lib/energyCycle";
+} from "../../lib/energy";
+import { energyCycleStats } from "../../lib/energyCycle";
 
 export default function Energy() {
   const { p, state, t } = useUI();
@@ -39,7 +39,8 @@ export default function Energy() {
     return () => clearInterval(timer);
   }, []);
   const lock = useRef(false),
-    lastAttempt = useRef(0);
+    lastAttempt = useRef(0),
+    hasLoaded = useRef(false);
   const locale =
     state.language === "en"
       ? "en-GB"
@@ -69,25 +70,38 @@ export default function Energy() {
       setBusy(false);
     }
   }
-  useEffect(() => {
-    void loadEnergy()
-      .then(({ config: c, cache: old }) => {
-        setConfig(c);
-        setCache(old);
-        setPrm(c?.prm ?? "");
-        setPrice(String(c?.price ?? ""));
-        setSubscription(String(c?.subscription ?? ""));
-        setBudget(String(c?.budget ?? ""));
-        setCycleDay(String(c?.cycleDay ?? 1));
-        setEditing(!c);
-        setReady(true);
-        if (c) void refresh(c, old, true);
-      })
-      .catch(() => {
-        setError("Stockage sécurisé indisponible.");
-        setReady(true);
-      });
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      if (!lock.current)
+        void loadEnergy()
+          .then(({ config: c, cache: old }) => {
+            if (!active || lock.current) return;
+            setConfig(c);
+            setCache(old);
+            if (!hasLoaded.current) {
+              setPrm(c?.prm ?? "");
+              setPrice(String(c?.price ?? ""));
+              setSubscription(String(c?.subscription ?? ""));
+              setBudget(String(c?.budget ?? ""));
+              setCycleDay(String(c?.cycleDay ?? 1));
+              setEditing(!c);
+            }
+            hasLoaded.current = true;
+            setReady(true);
+            if (c) void refresh(c, old, true);
+          })
+          .catch(() => {
+            if (!active) return;
+            setError("Stockage sécurisé indisponible.");
+            setReady(true);
+          });
+      return () => {
+        active = false;
+        setScanning(false);
+      };
+    }, []),
+  );
   async function save() {
     if (lock.current) return;
     const c: EnergyConfig = {
@@ -193,13 +207,7 @@ export default function Energy() {
     </View>
   );
   return (
-    <Page title={t("Électricité")} eyebrow="LIFEBOARD / LINKY">
-      <Button
-        title={t("Retour")}
-        icon="arrow-back"
-        secondary
-        onPress={() => router.back()}
-      />
+    <Page title={t("Électricité")} eyebrow="LIFEBOARD / LINKY" settings>
       <Label muted>
         Consultation depuis n’importe quel réseau Internet, même hors de chez
         toi. Relevés journaliers Enedis.

@@ -1,18 +1,90 @@
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
 import { View, Text, Pressable, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Page, Card, Label, Button, Status, useUI } from "../../components/ui";
+import { localDate } from "../../lib/calendarReminders";
+import { nextOccurrences } from "../../lib/calendarRecurrence";
+import { loadEnergy } from "../../lib/energy";
+
 export default function Home() {
-  const { p, t, state, view, sync } = useUI();
+  const { p, t, state, view, sync, syncing } = useUI();
+  const [lastEnergy, setLastEnergy] = useState<{
+    date: string;
+    kwh: number;
+  } | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void loadEnergy()
+        .then(({ cache }) => {
+          if (active) setLastEnergy(cache.readings.at(-1) ?? null);
+        })
+        .catch(() => {
+          if (active) setLastEnergy(null);
+        });
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
+  const now = new Date(),
+    today = localDate(now);
   const due = view.tasks.filter(
     (x) =>
       !x.lastDone ||
       (x.interval > 0 && Date.now() - x.lastDone >= x.interval * 86400000),
   ).length;
-  const meals = view.meals.filter((m) => !m.cooked);
-  const left = view.shopping.filter((x) => !x.done).length;
+  const meals = view.meals.filter((m) => !m.cooked),
+    left = view.shopping.filter((x) => !x.done).length;
+  const locale =
+    state.language === "pt-BR"
+      ? "pt-BR"
+      : state.language === "en"
+        ? "en-GB"
+        : "fr-FR";
+  const next = (view.events ?? [])
+    .flatMap((e) => nextOccurrences(e, today, 2).map((date) => ({ date, e })))
+    .filter(
+      ({ date, e }) =>
+        date > today ||
+        !e.time ||
+        new Date(date + "T" + e.time + ":00").getTime() >= now.getTime(),
+    )
+    .sort((a, b) => (a.date + a.e.time).localeCompare(b.date + b.e.time))[0];
+  const metrics = [
+    {
+      n: meals.length,
+      label: "Recettes disponibles",
+      icon: "restaurant",
+      onPress: () =>
+        router.navigate({ pathname: "/meals", params: { section: "recipes" } }),
+    },
+    {
+      n: left,
+      label: "À acheter",
+      icon: "cart",
+      onPress: () => router.navigate("/shopping"),
+    },
+    {
+      n: due,
+      label: "Tâches à faire",
+      icon: "checkmark-done",
+      onPress: () =>
+        router.navigate({ pathname: "/house", params: { section: "tasks" } }),
+    },
+    {
+      n: lastEnergy
+        ? lastEnergy.kwh.toLocaleString(locale, { maximumFractionDigits: 2 }) +
+          " kWh"
+        : "—",
+      label: "Dernier relevé",
+      icon: "flash",
+      onPress: () => router.navigate("/energy"),
+    },
+  ] as const;
   return (
-    <Page title={t("Ton quotidien, partout.")}>
+    <Page title={t("Accueil")} settings>
       <Card
         style={{
           backgroundColor: p.accent,
@@ -23,103 +95,145 @@ export default function Home() {
         <Text
           style={{
             color: p.ink,
-            fontWeight: "900",
-            fontSize: 16,
-            letterSpacing: 2,
+            fontWeight: "700",
+            textTransform: "capitalize",
+            fontSize: 13,
           }}
         >
-          LIFEBOARD MOBILE
+          {now.toLocaleDateString(locale, {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+          })}
         </Text>
-        <Text
-          style={{
-            color: p.ink,
-            fontSize: 26,
-            fontWeight: "800",
-            letterSpacing: -0.8,
-          }}
-        >
+        <Label color={p.ink} bold size={29}>
           {t("Bonjour")} ☀
-        </Text>
-        <Text style={{ color: p.ink, fontSize: 14 }}>
-          {t("Tout reste disponible hors connexion.")}
-        </Text>
-        <View
-          style={{
-            marginTop: 8,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 6,
-          }}
-        >
-          <Ionicons name="wifi" size={16} color={p.ink} />
-          <Text style={{ color: p.ink, fontWeight: "700" }}>
-            {t("Réseau domestique")}
-          </Text>
-        </View>
-      </Card>
-      <Card>
-        <Status />
-        <Label muted>
-          {state.queue.length} · {t("Modifications en attente")}
         </Label>
-        <Button
-          title={t(state.pair ? "Synchroniser" : "Associer mon Raspberry Pi")}
-          icon="sync"
-          onPress={() =>
-            state.pair ? void sync() : router.push("/pair-lifeboard")
-          }
-        />
+        <Label color={p.ink}>{t("Ton quotidien, partout.")}</Label>
       </Card>
-      <View style={{ gap: 10 }}>
-        <Button secondary title={t("Électricité")} icon="flash" onPress={()=>router.push("/energy")}/>
-        <Button secondary title={t("Calendrier")} icon="calendar" onPress={()=>router.push("/calendar")}/>
-        <Button secondary title={t("Minuteries")} icon="timer" onPress={()=>router.push("/timers")}/>
-        {(
-          [
-            { n: left, label: "À acheter", icon: "cart", link: "/shopping" },
-            {
-              n: meals.length,
-              label: "Recettes disponibles",
-              icon: "restaurant",
-              link: "/meals",
-            },
-            {
-              n: due,
-              label: "Tâches à faire",
-              icon: "checkmark-done",
-              link: "/house",
-            },
-          ] as const
-        ).map((s) => (
-          <Pressable key={s.link} onPress={() => router.push(s.link)}>
-            <Card style={{ flexDirection: "row", alignItems: "center" }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <View style={{ gap: 3, flex: 1 }}>
+          <Status />
+          {state.queue.length > 0 && (
+            <Label muted size={12}>
+              {state.queue.length} · {t("Modifications en attente")}
+            </Label>
+          )}
+        </View>
+        {state.pair ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("Synchroniser")}
+            disabled={syncing}
+            onPress={() => void sync()}
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 14,
+              backgroundColor: p.card,
+              borderColor: p.border,
+              borderWidth: 1,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: syncing ? 0.5 : 1,
+            }}
+          >
+            <Ionicons name="sync" color={p.accent} size={22} />
+          </Pressable>
+        ) : (
+          <Button
+            title={t("Associer mon Raspberry Pi")}
+            icon="qr-code"
+            secondary
+            onPress={() => router.push("/pair-lifeboard")}
+          />
+        )}
+      </View>
+      <Label bold size={20}>
+        {t("Vue d’ensemble")}
+      </Label>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+        {metrics.map((m) => (
+          <Pressable
+            key={m.label}
+            accessibilityRole="button"
+            onPress={m.onPress}
+            style={{ width: "48%", flexGrow: 1 }}
+          >
+            <Card style={{ minHeight: 126, gap: 5 }}>
               <View
                 style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: 16,
-                  backgroundColor: p.bg,
+                  flexDirection: "row",
+                  justifyContent: "space-between",
                   alignItems: "center",
-                  justifyContent: "center",
                 }}
               >
-                <Ionicons name={s.icon} size={24} color={p.accent} />
+                <Ionicons name={m.icon} size={23} color={p.accent} />
+                <Ionicons name="chevron-forward" size={16} color={p.muted} />
               </View>
-              <View style={{ flex: 1 }}>
-                <Label muted>{t(s.label)}</Label>
-                <Label bold size={25}>
-                  {s.n}
-                </Label>
-              </View>
-              <Ionicons name="chevron-forward" color={p.muted} size={22} />
+              <Label bold size={25}>
+                {m.n}
+              </Label>
+              <Label muted size={12}>
+                {t(m.label)}
+              </Label>
             </Card>
           </Pressable>
         ))}
       </View>
+      <Pressable
+        onPress={() =>
+          router.navigate({
+            pathname: "/house",
+            params: { section: "calendar" },
+          })
+        }
+        accessibilityRole="button"
+      >
+        <Card>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <Label bold>{t("Prochain événement")}</Label>
+            <Ionicons name="calendar-outline" color={p.accent} size={22} />
+          </View>
+          {next ? (
+            <>
+              <Label bold size={21}>
+                {next.e.title}
+              </Label>
+              <Label muted>
+                {new Date(next.date + "T12:00:00").toLocaleDateString(locale, {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                })}
+                {next.e.time ? " · " + next.e.time : ""}
+              </Label>
+            </>
+          ) : (
+            <Label muted>{t("Aucun événement prévu")}</Label>
+          )}
+        </Card>
+      </Pressable>
       {meals[0] && (
-        <Pressable onPress={() => router.push("/meals")}>
+        <Pressable
+          onPress={() =>
+            router.push({ pathname: "/recipe", params: { id: meals[0].id } })
+          }
+        >
           <Card>
-            {state.pair && (
+            {state.pair && !!meals[0].image && (
               <Image
                 source={{ uri: state.pair.baseUrl + meals[0].image }}
                 style={{

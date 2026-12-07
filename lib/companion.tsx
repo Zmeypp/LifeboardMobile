@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { CalendarEvent, Repeat } from "./calendarRecurrence";
 import React, {
   createContext,
   useContext,
@@ -38,7 +39,7 @@ export type Meal = {
   steps: string[];
 };
 export type Snapshot = {
-  events?: {id:string;title:string;date:string;time:string;repeat:"none"|"weekly"|"monthly"}[];
+  events?: CalendarEvent[];
   history?: (Meal & {rating:number;favorite:boolean;saved:string})[];
   shopping: Shopping[];
   tasks: Task[];
@@ -55,7 +56,7 @@ export type Change =
   | { kind: "meal.set"; itemId: string; cooked: boolean }
   | { kind:"recipe.rate";itemId:string;rating:number }
   | { kind:"recipe.favorite";itemId:string;favorite:boolean }
-  | {kind:"event.add";itemId:string;title:string;date:string;time:string;repeat:"none"|"weekly"|"monthly"}
+  | {kind:"event.add";itemId:string;title:string;date:string;time:string;repeat:Repeat;interval?:number;until?:string}
   | {kind:"event.delete";itemId:string};
 export type Operation = Change & { id: string };
 export type Pairing = {
@@ -81,7 +82,7 @@ export function applyOperations(
   for (const o of ops) {
     if(o.kind==="recipe.rate")s={...s,history:(s.history??[]).map(h=>h.id===o.itemId?{...h,rating:o.rating}:h)};
     if(o.kind==="recipe.favorite")s={...s,history:(s.history??[]).map(h=>h.id===o.itemId?{...h,favorite:o.favorite}:h)};
-    if(o.kind==="event.add"&&!(s.events??[]).some(e=>e.id===o.itemId))s={...s,events:[...(s.events??[]),{id:o.itemId,title:o.title,date:o.date,time:o.time,repeat:o.repeat}]};
+    if(o.kind==="event.add"&&!(s.events??[]).some(e=>e.id===o.itemId))s={...s,events:[...(s.events??[]),{id:o.itemId,title:o.title,date:o.date,time:o.time,repeat:o.repeat,interval:o.interval,until:o.until}]};
     if(o.kind==="event.delete")s={...s,events:(s.events??[]).filter(e=>e.id!==o.itemId)};
     if (o.kind === "shopping.set")
       s = {
